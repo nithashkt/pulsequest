@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PulseQuest – Market Sentiment Poll</title>
+  <link rel="icon" href="favicon.ico" />
+  <style>
+    body {
+      font-family: 'Segoe UI', 'Roboto', Arial, sans-serif;
+      background: #f3f4f6;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .header {
+      background: #2563eb;
+      color: #fff;
+      padding: 28px 0 16px;
+      width: 100%;
+      text-align: center;
+      font-size: 2.6em;
+      letter-spacing: 2px;
+      font-weight: 900;
+      margin-bottom: 40px;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.2);
+      user-select: none;
+    }
+    #container {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.07);
+      padding: 40px 40px 35px 40px;
+      max-width: 480px;
+      width: 100%;
+      text-align: center;
+      position: relative;
+    }
+    h1 {
+      color: #1e40af;
+      margin-bottom: 12px;
+      font-weight: 700;
+    }
+    p, label {
+      font-size: 1.1em;
+      color: #374151;
+      margin-bottom: 10px;
+    }
+    button, select, input {
+      font-size: 1em;
+      padding: 12px 20px;
+      margin: 10px 6px 10px 6px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      outline: none;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+    button {
+      background-color: #2563eb;
+      color: white;
+      font-weight: 600;
+      border: none;
+      user-select: none;
+    }
+    button:hover {
+      background-color: #1e40af;
+    }
+    select {
+      width: calc(100% - 44px);
+      max-width: 300px;
+      background: white;
+    }
+    #up-btn { background-color: #16a34a; } 
+    #down-btn { background-color: #dc2626; }
+    #flat-btn { background-color: #6b7280; } 
+    #logout-btn {
+      background-color: #374151;
+      padding: 8px 16px;
+      font-weight: 500;
+      position: fixed;
+      top: 24px;
+      right: 32px;
+      border-radius: 6px;
+      z-index: 10;
+      user-select: none;
+    }
+    #logout-btn:hover {
+      background-color: #1f2937;
+    }
+    #result {
+      margin-top: 18px;
+      font-size: 1.2em;
+      color: #222;
+      text-align: left;
+      user-select: none;
+    }
+    #spot-price {
+      margin-bottom: 22px;
+      color: #2563eb;
+      font-weight: 700;
+      font-size: 1.15em;
+      user-select: text;
+    }
+    #links {
+      margin-top: -30px;
+      margin-bottom: 24px;
+      font-size: 0.95em;
+      color: #6b7280;
+    }
+    #links a {
+      color: #2563eb;
+      font-weight: 600;
+      text-decoration: none;
+      margin: 0 10px;
+      user-select: none;
+    }
+    #links a:hover {
+      text-decoration: underline;
+    }
+    .chart-container {
+      margin-top: 28px;
+    }
+    canvas {
+      max-width: 100%;
+      user-select: none;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <button id="logout-btn">Logout</button>
+  <div class="header">PulseQuest</div>
+  <div id="container">
+    <h1>Market Sentiment Poll</h1>
+    <div id="links">
+      <a href="login.html" id="login-link">Login</a> |
+      <a href="signup.html" id="signup-link">Sign Up</a>
+    </div>
+    <label for="index-select">Choose Market Index:</label><br />
+    <select id="index-select">
+      <option value="Nifty">Nifty</option>
+      <option value="S&P500">S&P500</option>
+      <option value="Nasdaq">Nasdaq</option>
+      <option value="Gold">Gold</option>
+      <option value="BTC">BTC</option>
+      <option value="DAX">DAX</option>
+    </select>
+    <div id="spot-price" aria-live="polite"></div>
+    <p>How do you feel about the market right now?</p>
+    <div>
+      <button id="up-btn" onclick="vote('up')" aria-label="Vote Up">Up</button>
+      <button id="down-btn" onclick="vote('down')" aria-label="Vote Down">Down</button>
+      <button id="flat-btn" onclick="vote('flat')" aria-label="Vote Flat">Flat</button>
+    </div>
+    <div id="result"></div>
+    <div class="chart-container">
+      <button onclick="drawChart('pie')" aria-label="Show Pie Chart">Pie Chart</button>
+      <button onclick="drawChart('bar')" aria-label="Show Bar Chart">Bar Chart</button>
+      <canvas id="resultsChart" width="400" height="300" aria-label="Polling results chart"></canvas>
+    </div>
+  </div>
+  <script>
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      localStorage.removeItem('token');
+      alert('Logged out successfully');
+      window.location.href = 'login.html';
+    });
+
+    function getSelectedIndex() {
+      return document.getElementById('index-select').value;
+    }
+
+function fetchSpotPrice(index) {
+  const token = localStorage.getItem('token');
+  fetch(`/indexPrice?index=${encodeURIComponent(index)}`, { headers: { 'Authorization': 'Bearer ' + token } })
+    .then(res => res.json())
+    .then(data => {
+      console.log('Spot price fetch:', data);
+      if (data.price) {
+        document.getElementById('spot-price').textContent = `Spot Price for ${index}: ${data.price}`;
+      } else {
+        document.getElementById('spot-price').textContent = `Spot Price for ${index}: unavailable`;
+      }
+    });
+}
+
+    function loadResultsAndVote() {
+      const token = localStorage.getItem('token');
+      const index = getSelectedIndex();
+
+      fetchSpotPrice(index);
+
+      fetch(`/results?index=${encodeURIComponent(index)}`, { headers: { 'Authorization': 'Bearer ' + token } })
+        .then(res => res.json())
+        .then(data => {
+          showResults(data);
+          drawChart('pie', data);
+        })
+        .then(() =>
+          fetch(`/myvote?index=${encodeURIComponent(index)}`, { headers: { 'Authorization': 'Bearer ' + token } })
+            .then(res => res.json())
+            .then(data => showUserVote(data.sentiment))
+        );
+    }
+
+    window.onload = function() {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        alert('You must be logged in to vote');
+        window.location.href = 'login.html';
+        return;
+      }
+      document.getElementById('login-link').style.display = 'none';
+      document.getElementById('signup-link').style.display = 'none';
+
+      loadResultsAndVote();
+
+      document.getElementById('index-select').addEventListener('change', loadResultsAndVote);
+    };
+
+    function vote(sentiment) {
+      const token = localStorage.getItem('token');
+      const index = getSelectedIndex();
+      fetch('/vote', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify({ sentiment, index })
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          showResults(data.votes);
+          drawChart('pie', data.votes);
+          showUserVote(data.userSentiment);
+          fetchSpotPrice(index);
+        } else {
+          document.getElementById('result').innerHTML = 'Error: ' + data.message;
+        }
+      });
+    }
+
+    function showResults(votes) {
+      document.getElementById('result').innerHTML =
+        `<h3>Current Sentiment Totals for <span style="color:#2563eb;">${getSelectedIndex()}</span>:</h3>
+         <ul>
+          <li>Up: ${votes.up || 0}</li>
+          <li>Down: ${votes.down || 0}</li>
+          <li>Flat: ${votes.flat || 0}</li>
+         </ul>`;
+    }
+
+    function showUserVote(sentiment) {
+      const msg = sentiment
+        ? `Your last vote for <b>${getSelectedIndex()}</b>: <b>${sentiment}</b>`
+        : 'You have not voted yet for this index.';
+      document.getElementById('result').innerHTML += `<br>${msg}`;
+    }
+
+    // Chart.js setup
+    let chartInstance = null;
+
+    function drawChart(type, votes = null) {
+      if (!votes) {
+        votes = {
+          up: parseInt(document.querySelector('li:nth-child(1)').textContent.split(':')[1]) || 0,
+          down: parseInt(document.querySelector('li:nth-child(2)').textContent.split(':')[1]) || 0,
+          flat: parseInt(document.querySelector('li:nth-child(3)').textContent.split(':')[1]) || 0
+        };
+      }
+      const data = {
+        labels: ['Up', 'Down', 'Flat'],
+        datasets: [{
+          data: [votes.up, votes.down, votes.flat],
+          backgroundColor: ['#22c55e', '#ef4444', '#64748b'],
+        }]
+      };
+
+      const config = {
+        type: type,
+        data: data,
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { display: true, position: 'bottom' }
+          }
+        }
+      };
+
+      const ctx = document.getElementById('resultsChart').getContext('2d');
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, config);
+    }
+    document.getElementById('test-price-btn').addEventListener('click', () => {
+  const token = localStorage.getItem('token');
+  const index = document.getElementById('index-select').value;
+  fetch(`/indexPrice?index=${encodeURIComponent(index)}`, { headers: { 'Authorization': 'Bearer ' + token } })
+    .then(res => res.json())
+    .then(data => {
+      console.log('Test fetch indexPrice response:', data);
+      document.getElementById('test-price-output').textContent = JSON.stringify(data);
+    })
+    .catch(err => {
+      console.error('Error fetching spot price:', err);
+      document.getElementById('test-price-output').textContent = 'Fetch error: ' + err.message;
+    });
+});
+
+  </script>
+  <button id="test-price-btn">Test Fetch Price</button>
+<div id="test-price-output"></div>
+
+</body>
+</html>
